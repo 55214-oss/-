@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>แอปคัดแยกขยะ AI</title>
+    <!-- ตั้งค่าให้เหมือนแอปมือถือ (PWA) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2ecc71">
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            text-align: center;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        h1 { color: #27ae60; font-size: 24px; margin-bottom: 10px; }
+        #webcam-container {
+            margin: 15px auto;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            max-width: 320px;
+            background: #000;
+        }
+        canvas { width: 100% !important; height: auto !important; display: block; }
+        button {
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        button:active { background-color: #27ae60; transform: scale(0.98); }
+        #label-container {
+            margin-top: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            max-width: 320px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .result-bar {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        .highlight { color: #27ae60; font-size: 18px; }
+    </style>
+</head>
+<body>
+
+    <h1>♻️ AI คัดแยกขยะอัจฉริยะ</h1>
+    <p>กดปุ่มด้านล่างเพื่อเปิดกล้องและสแกนขยะ</p>
+    <button type="button" id="start-btn" onclick="init()">เปิดกล้องสแกนขยะ</button>
+
+    <div id="webcam-container"></div>
+    <div id="label-container">กำลังรอการสแกน...</div>
+
+    <!-- โหลดไลบรารี TensorFlow.js และ Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script type="text/javascript">
+        // *** เปลี่ยนลิงก์ตรงนี้เป็นลิงก์โมเดลของคุณจากขั้นตอนที่ 1 ***
+        const URL = "ใส่ลิงก์โมเดลของคุณที่นี่"; 
+
+        let model, webcam, labelContainer, maxPredictions;
+
+        async function init() {
+            document.getElementById("start-btn").style.display = "none";
+            document.getElementById("label-container").innerHTML = "กำลังโหลดโมเดล AI...";
+
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            // โหลดโมเดล
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            // ตั้งค่ากล้อง (บังคับใช้กล้องหลังสำหรับมือถือ)
+            const flip = false; // ไม่ต้องกลับซ้ายขวาสำหรับกล้องหลัง
+            webcam = new tmImage.Webcam(320, 320, flip); 
+            await webcam.setup({ facingMode: "environment" }); // "environment" คือกล้องหลัง
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            // แสดงภาพกล้องบนหน้าจอ
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+        }
+
+        async function loop() {
+            webcam.update(); // อัปเดตเฟรมกล้อง
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        async function predict() {
+            // ให้ AI ทำนายภาพจากกล้อง
+            const prediction = await model.predict(webcam.canvas);
+            
+            // จัดเรียงผลลัพธ์จากความมั่นใจมากไปน้อย
+            prediction.sort((a, b) => b.probability - a.probability);
+
+            let html = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                const className = prediction[i].className;
+                const percent = (prediction[i].probability * 100).toFixed(0);
+                // เน้นสีเขียวให้คำตอบที่ AI มั่นใจที่สุด
+                const styleClass = (i === 0 && percent > 50) ? "result-bar highlight" : "result-bar";
+                html += `<div class="${styleClass}">
+                            <span>${className}</span>
+                            <span>${percent}%</span>
+                         </div>`;
+            }
+            labelContainer.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
